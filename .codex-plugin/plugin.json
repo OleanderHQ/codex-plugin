@@ -1,0 +1,44 @@
+{
+  "name": "oleander",
+  "version": "0.1.0",
+  "description": "Query, analyze, and load data in the Oleander managed Iceberg lakehouse.",
+  "author": {
+    "name": "Willy Lulciuc",
+    "email": "willy@oleander.dev",
+    "url": "https://oleander.dev"
+  },
+  "homepage": "https://oleander.dev",
+  "repository": "https://github.com/OleanderHQ/oleander-plugin",
+  "license": "Apache-2.0",
+  "keywords": [
+    "database",
+    "lakehouse",
+    "iceberg",
+    "duckdb",
+    "spark",
+    "data-agent",
+    "mcp",
+    "lineage",
+    "analytics"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Oleander",
+    "shortDescription": "Query and load Oleander lakehouse data.",
+    "longDescription": "Explore schemas, run DuckDB or Spark queries, upload datasets, and maintain a catalog of Oleander Iceberg tables from Codex.",
+    "developerName": "Oleander",
+    "category": "Data & Analytics",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://oleander.dev",
+    "defaultPrompt": [
+      "Show me the tables in my Oleander catalog.",
+      "Describe oleander.default.flowers.",
+      "Analyze the data in oleander.default.flowers."
+    ]
+  }
+}
