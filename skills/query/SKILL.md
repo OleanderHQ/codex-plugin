@@ -1,108 +1,62 @@
 ---
 name: query
-description: Query the fully managed Iceberg lakehouse. Use when the user asks to analyze, aggregate, or explore tabular data already in the catalog.
+description: Use query to explore your data; compare seasonal revenue, analyze product changes, count new user signups, or find whatever answers are hidden in your data.
 ---
 
 # Query
 
-Run SQL against tables in the oleander catalog (`oleander.default` by
-default). Pick the execution engine from table size before running the
-main query.
+Check how much data the query will actually read, then route to the
+correct engine.
 
-## Choose the engine
+## Choose the right query engine for the right data
 
-**Threshold:** 50 GB (`53,687,091,200` bytes).
+For each table the query reads:
 
-For each Iceberg table the query reads, call `oleander_read_table_size`
-with `catalog` `oleander` and `namespace` `default` unless the user
-specifies otherwise. Parse `sizeBytes` (returned as a string) and compare
-to the threshold.
+1. Call `oleander:oleander_read_table_metadata` with `catalog: oleander`
+   and `namespace: default` unless the user specifies otherwise, to get
+   schema and the partition spec.
+2. From the SQL, identify WHERE clause predicates on partition columns.
+   If partition filtering cannot be determined, use the full-table size
+   as a conservative estimate.
+3. Call `oleander:oleander_read_table_size` with the same `catalog` and
+   `namespace`. If the query targets specific partitions, pass
+   `partition_filters` as `[{ key, value }]` to return the size for
+   only those partitions. Otherwise use the full-table `sizeBytes`.
+4. Parse `sizeBytes` (returned as a string) and compare to 50 GB.
 
-- **Under 50 GB** — run SQL with `oleander_query_lake` (DuckDB).
-- **50 GB or larger** — do not use `oleander_query_lake` for the main
-  query. Write Spark-compatible SQL, wrap it in a PySpark script that
-  runs `spark.sql(...)`, upload with `oleander_upload_spark_artifact`,
-  and submit with `oleander_submit_spark_job`.
+- **Under 50 GB** → run with `oleander:oleander_query_lake` (DuckDB)
+- **50 GB or above** → run as a Spark SQL job (see **Large tables** below)
 
-When the query joins multiple tables, check each one. Route to Spark if
-any referenced table is at or above 50 GB.
+A table can be large overall but small for a filtered query when it is
+partitioned — always size the partitions the query actually touches,
+not the whole table.
 
-Tell the user which engine you chose and the table size(s) that drove
-the decision.
+When joining multiple tables, route to Spark if any one table's relevant
+read size is at or above 50 GB.
 
-`oleander_read_table_size` is for size, record count, data file count,
-partition size, and snapshot-specific size — not for row queries or
-schema. Use `oleander_query_lake` for cheap metadata reads such as
-`DESCRIBE <table>` or `information_schema` lookups regardless of
-table size.
+Tell the user which engine was chosen and the size that drove it.
 
-Optional `oleander_read_table_size` inputs: `snapshot_id` for a specific
-Iceberg snapshot; `partition_filters` as `[{ key, value }]` when the
-user asks about a partition's size.
+Use `oleander:oleander_query_lake` for cheap SQL metadata reads
+(`DESCRIBE`, `information_schema`) regardless of table size. Prefer
+`oleander:oleander_read_table_metadata` when you also need the partition
+spec.
 
-When listing, discovering, or presenting catalog tables, use the format
-in `skills/tables/SKILL.md`.
+## Small tables (under 50 GB)
 
-## DuckDB path (< 50 GB)
+1. Confirm schema if needed: `oleander:oleander_read_table_metadata` or
+   `DESCRIBE <table>` via `oleander:oleander_query_lake`
+2. Write and run the SQL via `oleander:oleander_query_lake`
 
-1. If unsure of the schema, run `DESCRIBE <table>` or inspect
-   `information_schema` via `oleander_query_lake`.
-2. Write SQL appropriate to the question — aggregation, filtering,
-   joins.
-3. Run it via `oleander_query_lake`.
-4. Present the response using the format in **Present results** below.
+## Large tables (50 GB and above)
 
-## Spark path (>= 50 GB)
+1. Confirm schema if needed: `oleander:oleander_read_table_metadata` or
+   `DESCRIBE <table>` via `oleander:oleander_query_lake`
+2. Write standard Spark SQL only — no PySpark, no DataFrame API
+3. Submit via `oleander:oleander_submit_spark_sql`
 
-1. Confirm schema if needed (metadata-only queries are fine via
-   `oleander_query_lake` or `oleander_read_table_metadata`).
-2. Write Spark-compatible SQL for the question.
-3. Wrap the SQL in a PySpark entrypoint that runs `spark.sql(...)` and
-   materializes results (for example to an output Iceberg table the
-   user approves).
-4. Call `oleander_list_spark_artifacts` before upload — skip upload if
-   a matching artifact is already `READY`.
-5. Upload with `oleander_upload_spark_artifact` when needed, then submit
-   with `oleander_submit_spark_job` (`confirm: true`).
-6. Present the response using the format in **Present results** below.
-
-## Present results
-
-After a successful query, lead with a short plain-language answer. Put
-the SQL and raw rows in expandable blocks the user can open and copy.
-
-1. One or two sentences with the insight — keep this outside the blocks.
-2. SQL in a collapsible copy block:
-
-<details>
-
-```sql
-<the executed query>
-```
-
-</details>
-
-3. Full result set in a second collapsible copy block. Use CSV inside a
-   fenced code block (not a markdown table) so copy works cleanly:
-
-<details>
-<summary>(<N> rows)</summary>
-
-```csv
-col1,col2,col3
-val1,val2,val3
-```
-
-</details>
-
-4. One short footer line — row count, engine used (DuckDB or Spark), and
-   any limit note (for example, DuckDB `SELECT` results capped at 20
-   rows).
-
-For Spark jobs, include the submitted SQL in the first block and either
-the output-table reference or post-job query results in the second.
-
-## Notes
-
-DuckDB is the default for interactive analysis on smaller tables. Spark
-is for large-table workloads that would be slow or fail in DuckDB.
+**Not supported in Spark SQL:**
+- `QUALIFY` — rewrite as subquery with `WHERE`
+- `EXCLUDE` in `SELECT` — list columns explicitly
+- `TRY_CAST` — use `CAST` with `TRY` separately
+- `strftime` — use `DATE_FORMAT(col, 'yyyy-MM-dd')`
+- `STRING_AGG` — use `COLLECT_LIST` or `GROUP_CONCAT`
