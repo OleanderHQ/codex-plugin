@@ -1,6 +1,6 @@
-# [Oleander](https://oleander.dev/) Codex plugin
+# [`oleander`](https://oleander.dev/) Codex plugin
 
-Query, analyze, and load data in the Oleander managed Iceberg lakehouse from Codex.
+Query and analyze data in the oleander warehouse from Codex.
 
 ## What it provides
 
